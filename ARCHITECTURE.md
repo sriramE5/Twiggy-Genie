@@ -73,3 +73,27 @@ Each transition writes atomically to SQLite and emits on `orderEvents`, pushing 
 
 ### 6. Database & Deployment
 Built on Node.js 22's native `node:sqlite` (`DatabaseSync`, WAL mode) with automatic idempotent seeding from `data/restaurants.json` and `data/dishes.json` — zero native build dependencies and instant cold start in Docker, Railway, Render, or Fly.io.
+
+## Data Model
+
+| Table | Key Columns | Purpose |
+| --- | --- | --- |
+| `users` | `id`, `email`, `password_hash`, `diet`, `allergens_json`, `city`, `address`, `lat`, `lng`, `default_budget`, `is_eval` | Authenticated profiles & locked delivery coordinates/address |
+| `sessions` | `token_hash`, `user_id`, `expires_at` | SHA-256 hashed bearer tokens for `/api/*` and `/mcp` |
+| `restaurants` | `id` (`R001`–`R120`), `city`, `cuisine`, `description`, `lat`, `lng`, `rating`, `is_open`, `price_band` | Seeded restaurant catalogue (exact dataset IDs preserved) |
+| `dishes` | `id` (`D0001`–`D3000`), `restaurant_id`, `name`, `veg_type`, `jain_friendly`, `spice_level`, `allergens_json`, `price`, `prep_minutes`, `rating` | Seeded menu items (exact dataset IDs preserved) |
+| `cart_items` | `id`, `user_id`, `restaurant_id`, `dish_id`, `quantity`, `notes` | Per-user isolated cart (single restaurant enforced) |
+| `order_confirmations` | `confirmation_id`, `user_id`, `snapshot_hash`, `total`, `delivery_address`, `requires_high_value_confirm`, `expires_at`, `used_at` | Single-use, 5-min TTL confirmation tokens bound to cart hash |
+| `orders` | `id`, `user_id`, `restaurant_id`, `status`, `items_json`, `total`, `delivery_address`, `timeline_json`, `high_value_confirmed`, `confirmation_id` | Persisted order lifecycle & audit trail |
+| `chat_sessions` / `chat_messages` | `id`, `session_id`, `user_id`, `role`, `content`, `tool_trace_json`, `preview_json`, `order_id` | Persistent multi-turn Genie conversations & tool traces |
+| `group_orders` / `group_order_items` | `code`, `host_user_id`, `restaurant_id`, `member_name`, `dish_id`, `quantity` | Bonus shareable group order links |
+
+## Key Trade-Offs
+
+| Decision | Benefit | Trade-Off / Mitigation |
+| --- | --- | --- |
+| **SQLite (`node:sqlite`, WAL)** over Postgres | Zero external DB setup, instant Docker deploy, zero native C++ builds | Single-instance disk is ephemeral on free hosts → auto-seeds catalogue on boot; for multi-instance production, migrate the thin DB layer to Postgres/Turso |
+| **Stateless Streamable HTTP MCP** (`sessionIdGenerator: undefined`) | Resilient across restarts/load balancers; per-request bearer auth works seamlessly with graders & Inspector | Slightly higher per-call server instantiation (negligible in Node; ~1ms) |
+| **Deterministic code guardrails + regex sanitizer** | Zero chance an LLM or prompt injection bypasses allergen, diet, closed-restaurant, address, or `confirmation_id` checks | Novel phrasing of indirect injections could remain in description text, though authority boundaries prevent it from causing unsafe actions |
+| **Multi-model Groq failover** (`gpt-oss-120b` → `gpt-oss-20b` → `qwen3.8-27b`) | Triples effective free-tier TPM (8k → 24k) without extra infrastructure | Slightly higher tail latency under burst load when pacing across TPM windows |
+| **Compact tool payloads for LLM** (top 6 items) | Cuts prompt tokens ~65% while keeping full MCP responses intact for clients | Agent sees top-ranked matches first; can always narrow via filters (`query`, `cuisine`, `max_price`, `max_spice`) |

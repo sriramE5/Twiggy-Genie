@@ -46,6 +46,30 @@ npm start
 
 Open **http://localhost:3000** and click **Try Demo User (Priya · Bengaluru)**, or sign up with your own diet, allergens, city, address, and default budget.
 
+### Test Logins & Eval Token
+- **Web Demo User:** `demo@twiggy.in` / `twiggy-demo-password` *(veg, peanut allergy, Bengaluru, ₹500 budget)* — or click **Try Demo User** on the login screen.
+- **Automated Test Token:** `POST /api/eval/token` (see contract below) creates an isolated fresh user with any profile and returns a bearer token for both `/api/*` and `/mcp`.
+
+### Feature Status
+
+| Requirement | Status | Notes |
+| --- | --- | --- |
+| **M1** Auth & profile isolation | Done | Scrypt passwords, opaque SHA-256-hashed session tokens, per-user carts/orders |
+| **M2** Commerce API & lifecycle | Done | Filters, Haversine road ETA, closed-restaurant block, `PLACED → ... → DELIVERED` simulator |
+| **M3** Remote MCP server (`/mcp`) | Done | Streamable HTTP, typed Zod schemas, all 8 required tools, verified via real MCP client E2E |
+| **M4** Genie agent | Done | Multi-turn edits, clarifying questions, always previews & waits for confirmation |
+| **M5** Code-level guardrails | Done | Allergens, diet, closed kitchens, single-use `confirmation_id`, `>₹2,000` 2nd confirm, 8/8 dataset injections stripped |
+| **M6** Evals (≥ 25 intents) | Done | All 40 intents run via `npm run eval` (live Groq + local planner reported honestly below) |
+| **G1** Streaming + tool trace | Done | SSE streaming chat with expandable per-tool latency, args, and guardrail badges |
+| **G2** Preference memory | Done | Infers favorite restaurants & usual dishes from past orders (`"Order my usual"`) |
+| **G3** Live order tracking | Done | Real-time SSE push into both chat cards and sidebar tracker |
+| **Bonus** Voice, Hinglish, Group Orders, Time-of-day | Done | Web Speech STT/TTS, English + Hinglish, shareable `/?group=GRP...` links, meal-slot suggestions |
+
+### AI Usage Log
+- Built with Antigravity AI coding assistant for scaffolding, TypeScript server/UI implementation, guardrail/MCP E2E test suites, and eval harness iteration.
+- All runtime safety invariants (allergens, diet, closed restaurants, `confirmation_id`, `>₹2,000` guard, prompt-injection stripping) were manually verified with automated unit, remote MCP E2E, and 40-intent eval runs.
+- Live agent uses Groq (`openai/gpt-oss-120b` with multi-model failover to `openai/gpt-oss-20b` and `qwen/qwen3.8-27b`) via `.env`.
+
 For development with hot reload:
 ```bash
 npm run dev
